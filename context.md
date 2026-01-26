@@ -1,6 +1,6 @@
 # Image Censor Tool - Project Context
 
-> **Version:** 1.0.0 | **Created:** 2026-01-22 | **Status:** In Development
+> **Version:** 1.0.3 | **Created:** 2026-01-22 | **Status:** In Development
 
 ---
 
@@ -14,10 +14,12 @@
 |---------|-------|
 | Load Image | Chọn ảnh đầu vào (PNG, JPG, JPEG, BMP, TIFF) |
 | Output Folder | Chọn thư mục lưu ảnh đã censor |
-| Region Selection | Vẽ hình chữ nhật bằng chuột để chọn vùng |
-| Blur Effect | Làm mờ vùng được chọn với intensity tùy chỉnh |
+| Region Selection | Vẽ hình chữ nhật hoặc freehand bằng chuột để chọn vùng |
+| Blur Effect | Làm mờ vùng được chọn với intensity tùy chỉnh (0-100) |
 | Undo | Hoàn tác thao tác blur trước đó |
 | Save | Lưu nhanh ảnh với chất lượng gốc |
+| Zoom | Zoom in/out ảnh (25% - 400%) |
+| Keyboard Shortcuts | Ctrl+O, Ctrl+Z, Ctrl+S |
 
 ### Yêu cầu quan trọng
 - ✅ Giao diện tối giản nhất có thể
@@ -65,14 +67,25 @@ Censor-tool/
 - [x] Undo functionality
 - [x] Save functionality
 
-### Phase 3: Polish (Current)
-- [ ] Testing với nhiều kích thước ảnh
-- [ ] Kiểm tra chất lượng output
-- [ ] Tối ưu performance nếu cần
+### Phase 3: Polish ✅ COMPLETED
+- [x] Testing với nhiều kích thước ảnh
+- [x] Kiểm tra chất lượng output
+- [x] Tối ưu performance nếu cần
 
 ---
 
 ## 📝 Change Log
+
+### v1.0.3 (2026-01-26)
+- ⌨️ Thêm **Keyboard Shortcuts**:
+  - `Ctrl+O`: Mở ảnh mới
+  - `Ctrl+Z`: Undo thao tác
+  - `Ctrl+S`: Lưu nhanh
+- 🔧 Thêm **ô nhập số** cho Blur Intensity (bên cạnh slider)
+  - Click vào để nhập trực tiếp giá trị (0-100)
+  - Đồng bộ 2 chiều với slider
+- 🐛 **Sửa lỗi khoanh vùng bị lệch** khi zoom và scroll ảnh
+  - Chuyển đổi đúng viewport coords → canvas coords
 
 ### v1.0.2 (2026-01-22)
 - 🔍 Thêm **Zoom In/Out** cho ảnh độ phân giải cao
@@ -120,5 +133,8 @@ python main.py
 3. **History Stack**: Sử dụng list để lưu trữ states cho undo, giới hạn 10 states
 
 ### Known Limitations
-- Chỉ hỗ trợ vẽ hình chữ nhật (rectangle)
-- Chỉ có mode Blur (có thể mở rộng sau)
+- Chỉ có mode Blur (có thể mở rộng thêm mosaic, pixelate sau)
+- Chưa hỗ trợ batch processing nhiều ảnh
+
+## 📌 Rules
+- Mọi cập nhật mới cần được update vào file này.

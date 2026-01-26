@@ -112,8 +112,12 @@ class ImageCensorApp:
         )
         self.slider_blur.pack(side=tk.LEFT, padx=5)
         
-        self.lbl_blur_value = ttk.Label(toolbar, text=f"({self.DEFAULT_BLUR_RADIUS})")
-        self.lbl_blur_value.pack(side=tk.LEFT)
+        # Blur value entry (click to type)
+        self.blur_entry_var = tk.StringVar(value=str(self.DEFAULT_BLUR_RADIUS))
+        self.entry_blur = ttk.Entry(toolbar, textvariable=self.blur_entry_var, width=5, justify=tk.CENTER)
+        self.entry_blur.pack(side=tk.LEFT, padx=2)
+        self.entry_blur.bind("<Return>", self._on_blur_entry_change)
+        self.entry_blur.bind("<FocusOut>", self._on_blur_entry_change)
         
         # Separator
         ttk.Separator(toolbar, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=10)
@@ -228,6 +232,14 @@ class ImageCensorApp:
         self.canvas.bind("<MouseWheel>", self._on_mouse_wheel)  # Windows
         self.canvas.bind("<Button-4>", self._on_mouse_wheel)    # Linux scroll up
         self.canvas.bind("<Button-5>", self._on_mouse_wheel)    # Linux scroll down
+        
+        # Keyboard shortcuts
+        self.root.bind("<Control-o>", lambda e: self._open_image())
+        self.root.bind("<Control-O>", lambda e: self._open_image())
+        self.root.bind("<Control-z>", lambda e: self._undo())
+        self.root.bind("<Control-Z>", lambda e: self._undo())
+        self.root.bind("<Control-s>", lambda e: self._save_image())
+        self.root.bind("<Control-S>", lambda e: self._save_image())
     
     def _on_canvas_resize(self, event):
         """Handle canvas resize."""
@@ -239,8 +251,21 @@ class ImageCensorApp:
             self._update_display()
     
     def _on_slider_change(self, value):
-        """Handle blur slider change."""
-        self.lbl_blur_value.config(text=f"({int(float(value))})")
+        """Handle blur slider change - sync with entry."""
+        int_value = int(float(value))
+        self.blur_entry_var.set(str(int_value))
+    
+    def _on_blur_entry_change(self, event=None):
+        """Handle blur entry input - sync with slider."""
+        try:
+            value = int(self.blur_entry_var.get())
+            # Clamp to valid range
+            value = max(self.MIN_BLUR_RADIUS, min(value, self.MAX_BLUR_RADIUS))
+            self.blur_var.set(value)
+            self.blur_entry_var.set(str(value))
+        except ValueError:
+            # Reset to current slider value if invalid input
+            self.blur_entry_var.set(str(self.blur_var.get()))
     
     def _on_mode_change(self):
         """Handle drawing mode change."""
@@ -427,18 +452,22 @@ class ImageCensorApp:
         if not self.working_image:
             return
         
+        # Convert viewport coords to canvas coords (accounts for scroll)
+        canvas_x = self.canvas.canvasx(event.x)
+        canvas_y = self.canvas.canvasy(event.y)
+        
         # Convert canvas coords to image coords
-        img_x = event.x - self.image_offset_x
-        img_y = event.y - self.image_offset_y
+        img_x = canvas_x - self.image_offset_x
+        img_y = canvas_y - self.image_offset_y
         
         # Check if click is within image bounds
         if 0 <= img_x < self.display_image.width and 0 <= img_y < self.display_image.height:
-            self.selection_start = (event.x, event.y)
+            self.selection_start = (canvas_x, canvas_y)
             
             if self.drawing_mode == self.MODE_RECTANGLE:
                 # Create selection rectangle
                 self.selection_rect = self.canvas.create_rectangle(
-                    event.x, event.y, event.x, event.y,
+                    canvas_x, canvas_y, canvas_x, canvas_y,
                     outline="#00ff00",
                     width=2,
                     dash=(4, 4),
@@ -446,13 +475,17 @@ class ImageCensorApp:
                 )
             else:
                 # Freehand mode - start collecting points
-                self.freehand_points = [(event.x, event.y)]
+                self.freehand_points = [(canvas_x, canvas_y)]
                 self.freehand_lines = []
     
     def _on_mouse_drag(self, event):
         """Handle mouse drag - update selection."""
         if not self.selection_start:
             return
+        
+        # Convert viewport coords to canvas coords (accounts for scroll)
+        canvas_x = self.canvas.canvasx(event.x)
+        canvas_y = self.canvas.canvasy(event.y)
             
         if self.drawing_mode == self.MODE_RECTANGLE:
             if self.selection_rect:
@@ -460,17 +493,17 @@ class ImageCensorApp:
                 self.canvas.coords(
                     self.selection_rect,
                     self.selection_start[0], self.selection_start[1],
-                    event.x, event.y
+                    canvas_x, canvas_y
                 )
         else:
             # Freehand mode - add point and draw line
             if self.freehand_points:
                 last_x, last_y = self.freehand_points[-1]
-                self.freehand_points.append((event.x, event.y))
+                self.freehand_points.append((canvas_x, canvas_y))
                 
                 # Draw line segment
                 line_id = self.canvas.create_line(
-                    last_x, last_y, event.x, event.y,
+                    last_x, last_y, canvas_x, canvas_y,
                     fill="#00ff00",
                     width=2,
                     tags="freehand"
@@ -482,19 +515,28 @@ class ImageCensorApp:
         if not self.selection_start or not self.working_image:
             return
         
+        # Convert viewport coords to canvas coords (accounts for scroll)
+        canvas_x = self.canvas.canvasx(event.x)
+        canvas_y = self.canvas.canvasy(event.y)
+        
         if self.drawing_mode == self.MODE_RECTANGLE:
-            self._finish_rectangle_selection(event)
+            self._finish_rectangle_selection(canvas_x, canvas_y)
         else:
             self._finish_freehand_selection()
         
         # Reset selection
         self.selection_start = None
     
-    def _finish_rectangle_selection(self, event):
-        """Finish rectangle selection and apply blur."""
-        # Get selection bounds
+    def _finish_rectangle_selection(self, end_x, end_y):
+        """Finish rectangle selection and apply blur.
+        
+        Args:
+            end_x: Canvas X coordinate of mouse release
+            end_y: Canvas Y coordinate of mouse release
+        """
+        # Get selection bounds (already in canvas coords)
         x1, y1 = self.selection_start
-        x2, y2 = event.x, event.y
+        x2, y2 = end_x, end_y
         
         # Normalize coordinates
         x1, x2 = min(x1, x2), max(x1, x2)
@@ -505,7 +547,7 @@ class ImageCensorApp:
             self.canvas.delete(self.selection_rect)
             self.selection_rect = None
         
-        # Convert to image coordinates
+        # Convert canvas coords to image coordinates
         img_x1 = int((x1 - self.image_offset_x) / self.scale_factor)
         img_y1 = int((y1 - self.image_offset_y) / self.scale_factor)
         img_x2 = int((x2 - self.image_offset_x) / self.scale_factor)
